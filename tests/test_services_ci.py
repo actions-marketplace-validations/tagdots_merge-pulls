@@ -8,7 +8,6 @@ from merge_pulls.services.gh_ci import (
     _evaluate_review_status,
     _evaluation,
     _extract_result_or_handle_error,
-    _fetch_ci_status_with_fallback,
     _fetch_status_ci_fallback,
     get_merge_readiness,
 )
@@ -336,62 +335,6 @@ class TestFetchStatusCiFallback:
         """Test status API raises non-403 GithubException - should return None."""
         mock_to_thread.side_effect = GithubException(500, {"message": "Internal Server Error"})
         result = await _fetch_status_ci_fallback(Mock(), "org/repo", "abc123")
-        assert result is None
-
-
-class TestFetchCiStatusWithFallback:
-    """Tests for _fetch_ci_status_with_fallback function."""
-
-    @pytest.mark.asyncio
-    @patch("merge_pulls.services.gh_ci.asyncio.to_thread")
-    async def test_fetch_ci_status_with_fallback_check_suites_success(self, mock_to_thread: Mock) -> None:
-        """Test successful check-suites API (no fallback needed)."""
-        mock_to_thread.return_value = (
-            None,
-            {"total_count": 1, "check_suites": [{"conclusion": "success"}]},
-        )
-        result = await _fetch_ci_status_with_fallback(Mock(), "org/repo", "abc123", "test_task")
-        assert result is not None
-        assert result["total_count"] == 1
-        assert result["check_suites"][0]["conclusion"] == "success"
-
-    @pytest.mark.asyncio
-    @patch("merge_pulls.services.gh_ci.asyncio.to_thread")
-    async def test_fetch_ci_status_with_fallback_check_suites_403_fallback_success(self, mock_to_thread: Mock) -> None:
-        """Test check-suites returns 403, status API fallback succeeds."""
-        mock_to_thread.side_effect = [
-            GithubException(403, {"message": "Forbidden"}),  # check-suites 403
-            (None, {"state": "success", "statuses": []}),  # status API success
-        ]
-        result = await _fetch_ci_status_with_fallback(Mock(), "org/repo", "abc123", "test_task")
-        assert result is not None
-        assert result["total_count"] == 0
-
-    @pytest.mark.asyncio
-    @patch("merge_pulls.services.gh_ci.asyncio.to_thread")
-    async def test_fetch_ci_status_with_fallback_check_suites_403_fallback_403(self, mock_to_thread: Mock) -> None:
-        """Test check-suites 403, status API also returns 403."""
-        mock_to_thread.side_effect = [
-            GithubException(403, {"message": "Forbidden"}),  # check-suites 403
-            GithubException(403, {"message": "Forbidden"}),  # status API 403
-        ]
-        result = await _fetch_ci_status_with_fallback(Mock(), "org/repo", "abc123", "test_task")
-        assert result is None
-
-    @pytest.mark.asyncio
-    @patch("merge_pulls.services.gh_ci.asyncio.to_thread")
-    async def test_fetch_ci_status_with_fallback_check_suites_exception(self, mock_to_thread: Mock) -> None:
-        """Test check-suites API raises exception (not 403)."""
-        mock_to_thread.side_effect = GithubException(404, {"message": "Not Found"})
-        result = await _fetch_ci_status_with_fallback(Mock(), "org/repo", "abc123", "test_task")
-        assert result is None
-
-    @pytest.mark.asyncio
-    @patch("merge_pulls.services.gh_ci.asyncio.to_thread")
-    async def test_fetch_ci_status_with_fallback_general_exception(self, mock_to_thread: Mock) -> None:
-        """Test general exception in check-suites API."""
-        mock_to_thread.side_effect = Exception("Network Error")
-        result = await _fetch_ci_status_with_fallback(Mock(), "org/repo", "abc123", "test_task")
         assert result is None
 
 
